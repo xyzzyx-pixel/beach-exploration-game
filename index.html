@@ -1,0 +1,1512 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>海边探索游戏</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: 'Arial', sans-serif;
+        }
+
+        h1 {
+            color: #fff;
+            margin-bottom: 20px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+        }
+
+        #gameContainer {
+            position: relative;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            background: #fff;
+        }
+
+        #infoPanel {
+            margin-top: 20px;
+            padding: 15px 25px;
+            background: rgba(255, 255, 255, 0.9);
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            text-align: center;
+        }
+
+        #collectionInfo {
+            font-size: 20px;
+            color: #2C3E50;
+            font-weight: bold;
+            margin-bottom: 10px;
+            padding: 10px 20px;
+            background: linear-gradient(135deg, #74b9ff, #a29bfe);
+            border-radius: 8px;
+            color: white;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.2);
+        }
+
+        #coordinates {
+            font-size: 18px;
+            color: #333;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        #instructions {
+            font-size: 14px;
+            color: #666;
+        }
+
+        #sandCastleInfo {
+            font-size: 16px;
+            color: #D4AC0D;
+            font-weight: bold;
+            margin-top: 8px;
+        }
+
+        #energyContainer {
+            margin-bottom: 10px;
+        }
+
+        #energyLabel {
+            font-size: 14px;
+            color: #333;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+
+        #energyBarOuter {
+            width: 200px;
+            height: 20px;
+            background: #ddd;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 2px solid #999;
+            margin: 0 auto;
+        }
+
+        #energyBar {
+            height: 100%;
+            background: linear-gradient(90deg, #FF6B6B 0%, #FFE66D 50%, #4ECDC4 100%);
+            border-radius: 8px;
+            transition: width 0.3s ease;
+        }
+
+        #energyValue {
+            font-size: 12px;
+            color: #333;
+            margin-top: 3px;
+        }
+
+        #timeDisplay {
+            font-size: 16px;
+            color: #333;
+            font-weight: bold;
+            margin: 10px 0;
+            padding: 8px 15px;
+            background: linear-gradient(135deg, #87CEEB, #E0F6FF);
+            border-radius: 8px;
+            display: inline-block;
+        }
+
+        #timeDisplay.night {
+            background: linear-gradient(135deg, #2C3E50, #4A5568);
+            color: #E2E8F0;
+        }
+
+        #weatherDisplay {
+            font-size: 16px;
+            color: #333;
+            font-weight: bold;
+            margin: 10px 0;
+            padding: 8px 15px;
+            background: linear-gradient(135deg, #90EE90, #98FB98);
+            border-radius: 8px;
+            display: inline-block;
+        }
+
+        #weatherDisplay.rain {
+            background: linear-gradient(135deg, #708090, #A9A9A9);
+            color: #F0F8FF;
+        }
+
+        kbd {
+            background: #f0f0f0;
+            padding: 2px 8px;
+            border-radius: 4px;
+            border: 1px solid #ccc;
+            font-family: monospace;
+        }
+    </style>
+</head>
+<body>
+    <h1>🏖️ 海边探索游戏</h1>
+    
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+    </div>
+    
+    <div id="infoPanel">
+        <div id="energyContainer">
+            <div id="energyLabel">☀️ 精力值</div>
+            <div id="energyBarOuter">
+                <div id="energyBar" style="width: 50%;"></div>
+            </div>
+            <div id="energyValue">50/100</div>
+        </div>
+        <div id="timeDisplay">☀️ 白天</div>
+        <div id="weatherDisplay">☀️ 晴天</div>
+        <div id="collectionInfo">贝壳：0，蛏子：0</div>
+        <div id="coordinates">坐标: (0, 0)</div>
+        <div id="sandCastleInfo">沙堆：0/5</div>
+        <div id="instructions">使用 <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> 键移动 | 靠近物品按 <kbd>F</kbd> 捡起 | 按 <kbd>K</kbd> 堆沙堆 | 静止晒太阳恢复精力</div>
+    </div>
+
+    <script>
+        // 获取Canvas元素和上下文
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const coordinatesDisplay = document.getElementById('coordinates');
+        const collectionDisplay = document.getElementById('collectionInfo');
+        const sandCastleDisplay = document.getElementById('sandCastleInfo');
+        const energyBar = document.getElementById('energyBar');
+        const energyValue = document.getElementById('energyValue');
+        const timeDisplay = document.getElementById('timeDisplay');
+        const weatherDisplay = document.getElementById('weatherDisplay');
+
+        // 游戏配置
+        const GAME_WIDTH = 800;
+        const GAME_HEIGHT = 600;
+        const COAST_LINE_Y = 250; // 海岸线Y坐标，上半部分是海洋，下半部分是沙滩
+
+        // 物品配置
+        const SHELL_COUNT = 10; // 贝壳数量
+        const CLAM_COUNT = 5;   // 蛏子数量
+        const ITEM_RADIUS = 12;  // 物品半径
+        const PICKUP_DISTANCE = 40; // 拾取距离
+
+        // 沙堆配置
+        const MAX_SAND_CASTLES = 5; // 最大沙堆数量
+        const MIN_DISTANCE_BETWEEN_CASTLES = 30; // 沙堆之间的最小距离
+
+        // 海浪系统配置
+        const WAVE_CONFIG = {
+            waveCount: 4, // 波浪层数
+            waveAmplitude: [8, 10, 12, 15], // 各层波浪振幅（像素）
+            waveFrequency: [0.01, 0.008, 0.006, 0.004], // 各层波浪频率
+            waveSpeed: [1.5, 1.2, 0.9, 0.7], // 各层波浪速度
+            waveBaseY: [50, 100, 150, 200], // 各层波浪基准Y坐标
+            waveColor: ['rgba(255, 255, 255, 0.15)', 'rgba(255, 255, 255, 0.1)', 'rgba(255, 255, 255, 0.08)', 'rgba(255, 255, 255, 0.05)'], // 各层波浪颜色
+            reflectionCount: 20, // 反光点数量
+            reflectionDuration: 2000, // 反光持续时间（毫秒）
+        };
+
+        // 海浪系统状态
+        let waveState = {
+            reflections: [] // 存储反光点
+        };
+
+        // 初始化反光点
+        function initWaveReflections() {
+            for (let i = 0; i < WAVE_CONFIG.reflectionCount; i++) {
+                waveState.reflections.push({
+                    x: Math.random() * GAME_WIDTH,
+                    y: Math.random() * COAST_LINE_Y,
+                    width: 10 + Math.random() * 30,
+                    height: 2 + Math.random() * 4,
+                    alpha: 0,
+                    targetAlpha: 0.1 + Math.random() * 0.2,
+                    phase: Math.random() * Math.PI * 2,
+                    speed: 0.5 + Math.random() * 1
+                });
+            }
+        }
+
+        // 玩家配置
+        const player = {
+            x: GAME_WIDTH / 2, // 初始X位置（画布中心）
+            y: GAME_HEIGHT - 100, // 初始Y位置（沙滩区域）
+            radius: 20, // 玩家半径
+            speed: 5, // 移动速度
+            color: '#FF6B6B' // 玩家颜色
+        };
+
+        // 按键状态跟踪
+        const keys = {
+            w: false,
+            a: false,
+            s: false,
+            d: false,
+            f: false,
+            k: false
+        };
+
+        // 收集统计
+        const collection = {
+            shells: 0,
+            clams: 0
+        };
+
+        // 物品数组
+        let items = [];
+
+        // 沙堆管理器（使用面向对象方式）
+        class SandCastleManager {
+            constructor() {
+                this.sandCastles = []; // 存储所有沙堆实例
+            }
+
+            /**
+             * 创建新沙堆
+             * @param {number} x - 沙堆X坐标
+             * @param {number} y - 沙堆Y坐标
+             * @returns {boolean} - 是否创建成功
+             */
+            createSandCastle(x, y) {
+                // 检查数量限制
+                if (this.sandCastles.length >= MAX_SAND_CASTLES) {
+                    // 移除最早创建的沙堆
+                    this.removeOldestSandCastle();
+                }
+
+                // 检查碰撞（与现有沙堆的间距）
+                if (this.checkCollision(x, y)) {
+                    return false; // 距离太近，无法创建
+                }
+
+                // 创建新沙堆实例
+                const sandCastle = new SandCastle(x, y, this.sandCastles.length);
+                this.sandCastles.push(sandCastle);
+                this.updateDisplay();
+                return true;
+            }
+
+            /**
+             * 检查新位置是否与现有沙堆碰撞
+             * @param {number} x - 新沙堆X坐标
+             * @param {number} y - 新沙堆Y坐标
+             * @returns {boolean} - 是否存在碰撞
+             */
+            checkCollision(x, y) {
+                for (const castle of this.sandCastles) {
+                    const distance = Math.sqrt(
+                        (x - castle.x) ** 2 + 
+                        (y - castle.y) ** 2
+                    );
+                    if (distance < MIN_DISTANCE_BETWEEN_CASTLES) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            /**
+             * 移除最早的沙堆
+             */
+            removeOldestSandCastle() {
+                if (this.sandCastles.length > 0) {
+                    this.sandCastles.shift(); // 移除数组第一个元素（最早的）
+                }
+            }
+
+            /**
+             * 绘制所有沙堆
+             */
+            drawAll() {
+                for (const castle of this.sandCastles) {
+                    castle.draw();
+                }
+            }
+
+            /**
+             * 更新沙堆数量显示
+             */
+            updateDisplay() {
+                sandCastleDisplay.textContent = `沙堆：${this.sandCastles.length}/${MAX_SAND_CASTLES}`;
+            }
+
+            /**
+             * 获取当前沙堆数量
+             */
+            getCount() {
+                return this.sandCastles.length;
+            }
+        }
+
+        /**
+         * 沙堆类
+         */
+        class SandCastle {
+            constructor(x, y, id) {
+                this.x = x;
+                this.y = y;
+                this.id = id;
+                this.size = 20; // 沙堆大小（三角形边长）
+                this.color = '#D4AC0D'; // 沙堆颜色
+                this.shadowColor = 'rgba(0, 0, 0, 0.2)'; // 阴影颜色
+            }
+
+            /**
+             * 绘制沙堆
+             */
+            draw() {
+                ctx.save();
+
+                // 绘制阴影
+                ctx.beginPath();
+                ctx.moveTo(this.x - this.size / 2 + 3, this.y + this.size / 2 + 3);
+                ctx.lineTo(this.x + this.size / 2 + 3, this.y + this.size / 2 + 3);
+                ctx.lineTo(this.x, this.y - this.size / 2 + 3);
+                ctx.closePath();
+                ctx.fillStyle = this.shadowColor;
+                ctx.fill();
+
+                // 绘制三角形沙堆
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y - this.size / 2); // 顶点
+                ctx.lineTo(this.x + this.size / 2, this.y + this.size / 2); // 右下角
+                ctx.lineTo(this.x - this.size / 2, this.y + this.size / 2); // 左下角
+                ctx.closePath();
+
+                // 渐变色填充
+                const gradient = ctx.createLinearGradient(
+                    this.x - this.size / 2, this.y + this.size / 2,
+                    this.x, this.y - this.size / 2
+                );
+                gradient.addColorStop(0, '#C9A227');
+                gradient.addColorStop(1, '#E5B82E');
+                ctx.fillStyle = gradient;
+                ctx.fill();
+
+                // 边框
+                ctx.strokeStyle = '#B7950B';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // 添加纹理效果
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y - this.size / 2);
+                ctx.lineTo(this.x - this.size / 4, this.y + this.size / 4);
+                ctx.strokeStyle = 'rgba(183, 149, 11, 0.5)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y - this.size / 2);
+                ctx.lineTo(this.x + this.size / 4, this.y + this.size / 4);
+                ctx.strokeStyle = 'rgba(183, 149, 11, 0.5)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+
+                ctx.restore();
+            }
+        }
+
+        // 创建沙堆管理器实例
+        const sandCastleManager = new SandCastleManager();
+
+        // 昼夜循环系统配置
+        const DAY_NIGHT_CONFIG = {
+            dayDuration: 300000,  // 白天时长（毫秒）5分钟
+            nightDuration: 300000, // 夜晚时长（毫秒）5分钟
+            nightOverlayColor: 'rgba(0, 0, 50, 0.3)', // 夜晚遮罩颜色
+            transitionDuration: 2000 // 过渡时长（毫秒）
+        };
+
+        // 昼夜循环状态
+        let dayNightState = {
+            elapsedTime: 0, // 已经过时间（毫秒）
+            isNight: false, // 当前是否为夜晚
+            transitionProgress: 0, // 过渡进度 0-1
+            isTransitioning: false // 是否正在过渡
+        };
+
+        // 天气系统配置
+        const WEATHER_CONFIG = {
+            sunnyDuration: 40000,  // 晴天时长（毫秒）40秒
+            rainDuration: 20000,   // 雨天时长（毫秒）20秒
+            rainOverlayColor: 'rgba(100, 100, 100, 0.2)', // 雨天遮罩颜色
+            rainSpeedMultiplier: 0.7, // 雨天速度系数（略微减慢）
+            rainEnergyDrainMultiplier: 2, // 雨天精力消耗倍数
+            rainDropCount: 100 // 雨滴数量
+        };
+
+        // 天气系统状态
+        let weatherState = {
+            elapsedTime: 0, // 已经过时间（毫秒）
+            isRain: false, // 当前是否为雨天
+            raindrops: [] // 存储雨滴
+        };
+
+        /**
+         * 雨滴类
+         */
+        class Raindrop {
+            constructor() {
+                this.reset();
+                this.y = Math.random() * GAME_HEIGHT; // 初始随机位置
+            }
+
+            reset() {
+                this.x = Math.random() * GAME_WIDTH;
+                this.y = -20; // 从屏幕上方开始
+                this.speed = 8 + Math.random() * 6; // 随机速度
+                this.length = 15 + Math.random() * 10; // 随机长度
+                this.alpha = 0.3 + Math.random() * 0.3; // 随机透明度
+            }
+
+            update() {
+                this.y += this.speed;
+                // 如果雨滴超出屏幕底部，重置
+                if (this.y > GAME_HEIGHT) {
+                    this.reset();
+                }
+            }
+
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+                ctx.strokeStyle = '#4A90D9';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y);
+                ctx.lineTo(this.x, this.y + this.length);
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        // 精力系统配置
+        const ENERGY_CONFIG = {
+            max: 100,
+            min: 0,
+            initial: 50,
+            restoreRate: 2,     // 每秒恢复2点（晒太阳）
+            drainRate: 1,        // 每秒消耗1点（移动）
+            fatigueSpeedMultiplier: 0.5  // 疲劳时速度减半
+        };
+
+        // 精力状态
+        let energyState = {
+            current: ENERGY_CONFIG.initial,
+            lastEnergy: ENERGY_CONFIG.initial,
+            timeSinceLastUpdate: 0,
+            isMoving: false,
+            lastPosition: { x: 0, y: 0 },
+            floatingTexts: []  // 存储浮动文字
+        };
+
+        /**
+         * 浮动文字类 - 显示精力值变化
+         */
+        class FloatingText {
+            constructor(x, y, text, color) {
+                this.x = x;
+                this.y = y;
+                this.text = text;
+                this.color = color;
+                this.alpha = 1;
+                this.velocity = 1;
+                this.lifetime = 60; // 帧数，约1秒
+            }
+
+            update() {
+                this.y -= this.velocity;
+                this.alpha -= 0.016; // 约60帧内淡出
+                this.lifetime--;
+            }
+
+            draw() {
+                if (this.lifetime <= 0) return;
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+                ctx.font = 'bold 16px Arial';
+                ctx.fillStyle = this.color;
+                ctx.textAlign = 'center';
+                ctx.fillText(this.text, this.x, this.y);
+                ctx.restore();
+            }
+
+            isDead() {
+                return this.lifetime <= 0;
+            }
+        }
+
+        /**
+         * 生成随机物品位置
+         */
+        function generateItemPosition() {
+            let x, y;
+            let validPosition = false;
+            let attempts = 0;
+            const maxAttempts = 100;
+
+            // 尝试找到一个不重叠的位置
+            while (!validPosition && attempts < maxAttempts) {
+                // 在沙滩区域内随机生成位置（留出边距）
+                x = Math.random() * (GAME_WIDTH - 100) + 50;
+                y = Math.random() * (GAME_HEIGHT - COAST_LINE_Y - 100) + COAST_LINE_Y + 50;
+
+                // 检查是否与其他物品重叠
+                let overlap = false;
+                for (const item of items) {
+                    const distance = Math.sqrt((x - item.x) ** 2 + (y - item.y) ** 2);
+                    if (distance < ITEM_RADIUS * 2.5) {
+                        overlap = true;
+                        break;
+                    }
+                }
+
+                if (!overlap) {
+                    validPosition = true;
+                }
+                attempts++;
+            }
+
+            return { x, y };
+        }
+
+        /**
+         * 生成所有物品
+         */
+        function generateItems() {
+            items = [];
+
+            // 生成贝壳
+            for (let i = 0; i < SHELL_COUNT; i++) {
+                const position = generateItemPosition();
+                items.push({
+                    type: 'shell',
+                    x: position.x,
+                    y: position.y,
+                    radius: ITEM_RADIUS,
+                    highlighted: false,
+                    collected: false
+                });
+            }
+
+            // 生成蛏子
+            for (let i = 0; i < CLAM_COUNT; i++) {
+                const position = generateItemPosition();
+                items.push({
+                    type: 'clam',
+                    x: position.x,
+                    y: position.y,
+                    radius: ITEM_RADIUS * 0.8,
+                    highlighted: false,
+                    collected: false
+                });
+            }
+        }
+
+        /**
+         * 更新物品状态
+         */
+        function updateItems() {
+            let nearbyItem = null;
+            let minDistance = Infinity;
+
+            for (const item of items) {
+                if (item.collected) continue;
+
+                // 计算玩家与物品的距离
+                const distance = Math.sqrt(
+                    (player.x - item.x) ** 2 + 
+                    (player.y - item.y) ** 2
+                );
+
+                // 判断是否靠近
+                item.highlighted = distance < PICKUP_DISTANCE;
+
+                // 找到最近的物品
+                if (item.highlighted && distance < minDistance) {
+                    minDistance = distance;
+                    nearbyItem = item;
+                }
+            }
+
+            // 处理F键拾取
+            if (keys.f && nearbyItem) {
+                collectItem(nearbyItem);
+                keys.f = false; // 重置F键状态，防止连续拾取
+            }
+
+            // 处理K键堆沙堆
+            if (keys.k) {
+                const success = sandCastleManager.createSandCastle(player.x, player.y);
+                keys.k = false; // 重置K键状态，防止连续创建
+            }
+
+
+            // 检查是否所有物品都被收集
+            if (items.every(item => item.collected)) {
+                // 重新生成物品
+                setTimeout(() => {
+                    generateItems();
+                }, 500); // 延迟500ms后重新生成
+            }
+        }
+
+        /**
+         * 拾取物品
+         */
+        function collectItem(item) {
+            item.collected = true;
+            item.highlighted = false;
+
+            // 更新收集计数
+            if (item.type === 'shell') {
+                collection.shells++;
+            } else if (item.type === 'clam') {
+                collection.clams++;
+            }
+
+            updateCollectionDisplay();
+        }
+
+        /**
+         * 更新收集计数显示
+         */
+        function updateCollectionDisplay() {
+            collectionDisplay.textContent = `贝壳：${collection.shells}，蛏子：${collection.clams}`;
+        }
+
+        /**
+         * 绘制所有物品
+         */
+        function drawItems() {
+            for (const item of items) {
+                if (item.collected) continue;
+
+                ctx.save();
+
+                if (item.type === 'shell') {
+                    drawShell(item);
+                } else if (item.type === 'clam') {
+                    drawClam(item);
+                }
+
+                // 如果高亮，绘制发光效果
+                if (item.highlighted) {
+                    ctx.beginPath();
+                    ctx.arc(item.x, item.y, item.radius + 8, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(255, 255, 0, 0.3)';
+                    ctx.fill();
+                    ctx.strokeStyle = '#FFD700';
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+
+                    // 显示提示文字
+                    ctx.font = 'bold 16px Arial';
+                    ctx.fillStyle = '#333';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('按F捡起', item.x, item.y - item.radius - 10);
+                }
+
+                ctx.restore();
+            }
+        }
+
+        /**
+         * 绘制贝壳
+         */
+        function drawShell(item) {
+            // 夜晚时添加发光效果
+            if (dayNightState.isNight) {
+                ctx.save();
+
+                // 外层光晕
+                const glowGradient = ctx.createRadialGradient(
+                    item.x, item.y, 0,
+                    item.x, item.y, item.radius * 2
+                );
+                glowGradient.addColorStop(0, 'rgba(255, 255, 224, 0.4)');
+                glowGradient.addColorStop(1, 'rgba(255, 255, 224, 0)');
+                ctx.beginPath();
+                ctx.arc(item.x, item.y, item.radius * 2, 0, Math.PI * 2);
+                ctx.fillStyle = glowGradient;
+                ctx.fill();
+
+                // 动态呼吸效果
+                const pulseAlpha = 0.3 + Math.sin(Date.now() / 300) * 0.1;
+                const innerGlow = ctx.createRadialGradient(
+                    item.x, item.y, 0,
+                    item.x, item.y, item.radius + 5
+                );
+                innerGlow.addColorStop(0, `rgba(255, 255, 224, ${pulseAlpha})`);
+                innerGlow.addColorStop(1, 'rgba(255, 255, 224, 0)');
+                ctx.beginPath();
+                ctx.arc(item.x, item.y, item.radius + 5, 0, Math.PI * 2);
+                ctx.fillStyle = innerGlow;
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            // 贝壳主体
+            ctx.beginPath();
+            ctx.ellipse(item.x, item.y, item.radius, item.radius * 0.8, 0, 0, Math.PI * 2);
+
+            const shellGradient = ctx.createRadialGradient(
+                item.x - 3, item.y - 3, 0,
+                item.x, item.y, item.radius
+            );
+            if (dayNightState.isNight) {
+                shellGradient.addColorStop(0, '#FFFFE0');
+                shellGradient.addColorStop(1, '#FFF0F5');
+            } else {
+                shellGradient.addColorStop(0, '#FFE4E1');
+                shellGradient.addColorStop(1, '#FFC0CB');
+            }
+            ctx.fillStyle = shellGradient;
+            ctx.fill();
+
+            // 贝壳纹理
+            ctx.strokeStyle = '#DB7093';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // 贝壳纹路
+            for (let i = 0; i < 5; i++) {
+                ctx.beginPath();
+                ctx.arc(item.x, item.y, item.radius - i * 2, 0, Math.PI);
+                ctx.strokeStyle = 'rgba(219, 112, 147, 0.5)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+            }
+        }
+
+        /**
+         * 绘制蛏子
+         */
+        function drawClam(item) {
+            // 夜晚时添加发光效果
+            if (dayNightState.isNight) {
+                ctx.save();
+
+                // 外层光晕
+                const glowGradient = ctx.createRadialGradient(
+                    item.x, item.y, 0,
+                    item.x, item.y, item.radius * 2.5
+                );
+                glowGradient.addColorStop(0, 'rgba(100, 149, 237, 0.4)');
+                glowGradient.addColorStop(1, 'rgba(100, 149, 237, 0)');
+                ctx.beginPath();
+                ctx.arc(item.x, item.y, item.radius * 2.5, 0, Math.PI * 2);
+                ctx.fillStyle = glowGradient;
+                ctx.fill();
+
+                // 动态呼吸效果
+                const pulseAlpha = 0.25 + Math.sin(Date.now() / 350) * 0.1;
+                const innerGlow = ctx.createRadialGradient(
+                    item.x, item.y, 0,
+                    item.x, item.y, item.radius * 1.8
+                );
+                innerGlow.addColorStop(0, `rgba(135, 206, 250, ${pulseAlpha})`);
+                innerGlow.addColorStop(1, 'rgba(135, 206, 250, 0)');
+                ctx.beginPath();
+                ctx.arc(item.x, item.y, item.radius * 1.8, 0, Math.PI * 2);
+                ctx.fillStyle = innerGlow;
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            // 蛏子主体（黑色）
+            ctx.beginPath();
+            ctx.ellipse(item.x, item.y, item.radius * 1.5, item.radius * 0.6, Math.PI / 6, 0, Math.PI * 2);
+
+            const clamGradient = ctx.createRadialGradient(
+                item.x - 2, item.y - 1, 0,
+                item.x, item.y, item.radius
+            );
+            if (dayNightState.isNight) {
+                clamGradient.addColorStop(0, '#5A5A5A');
+                clamGradient.addColorStop(1, '#3C3C3C');
+            } else {
+                clamGradient.addColorStop(0, '#4A4A4A');
+                clamGradient.addColorStop(1, '#2C2C2C');
+            }
+            ctx.fillStyle = clamGradient;
+            ctx.fill();
+
+            // 蛏子边框
+            ctx.strokeStyle = '#1A1A1A';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // 蛏子纹理
+            ctx.beginPath();
+            ctx.moveTo(item.x - item.radius * 0.5, item.y);
+            ctx.lineTo(item.x + item.radius * 0.5, item.y);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+        }
+
+        /**
+         * 初始化游戏
+         */
+        function init() {
+            // 设置玩家初始位置在沙滩中央
+            player.x = GAME_WIDTH / 2;
+            player.y = GAME_HEIGHT / 2 + 50;
+
+            // 初始化精力系统
+            energyState.lastPosition = { x: player.x, y: player.y };
+            updateEnergyDisplay();
+
+            // 初始化昼夜循环系统
+            dayNightState.lastPosition = { x: player.x, y: player.y };
+            updateDayNightDisplay();
+
+            // 初始化天气系统
+            initWeatherSystem();
+            updateWeatherDisplay();
+
+            // 初始化海浪系统
+            initWaveReflections();
+
+            // 生成初始物品
+            generateItems();
+
+            // 开始游戏循环
+            gameLoop();
+        }
+
+        /**
+         * 初始化天气系统
+         */
+        function initWeatherSystem() {
+            // 创建雨滴
+            weatherState.raindrops = [];
+            for (let i = 0; i < WEATHER_CONFIG.rainDropCount; i++) {
+                weatherState.raindrops.push(new Raindrop());
+            }
+        }
+
+        /**
+         * 绘制游戏场景
+         */
+        function drawScene() {
+            // 清空画布
+            ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+            // 绘制海洋区域（上半部分 - 蓝色）
+            const oceanGradient = ctx.createLinearGradient(0, 0, 0, COAST_LINE_Y);
+            oceanGradient.addColorStop(0, '#0077BE');
+            oceanGradient.addColorStop(1, '#0099CC');
+            ctx.fillStyle = oceanGradient;
+            ctx.fillRect(0, 0, GAME_WIDTH, COAST_LINE_Y);
+
+            // 绘制动态海浪
+            drawWaves();
+
+            // 绘制水面反光
+            drawWaveReflections();
+
+            // 绘制沙滩区域（下半部分 - 黄色）
+            const beachGradient = ctx.createLinearGradient(0, COAST_LINE_Y, 0, GAME_HEIGHT);
+            beachGradient.addColorStop(0, '#F4D03F');
+            beachGradient.addColorStop(1, '#E5B82E');
+            ctx.fillStyle = beachGradient;
+            ctx.fillRect(0, COAST_LINE_Y, GAME_WIDTH, GAME_HEIGHT - COAST_LINE_Y);
+
+            // 绘制海岸线
+            ctx.beginPath();
+            ctx.moveTo(0, COAST_LINE_Y);
+            ctx.lineTo(GAME_WIDTH, COAST_LINE_Y);
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+
+            // 在海岸线上添加泡沫效果（静态）
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+            for (let i = 0; i < GAME_WIDTH; i += 30) {
+                ctx.beginPath();
+                ctx.arc(i, COAST_LINE_Y, 8 + Math.random() * 4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 绘制夜晚遮罩（如果处于夜晚或过渡期）
+            drawNightOverlay();
+
+            // 绘制雨天效果
+            if (weatherState.isRain) {
+                drawRain();
+                drawRainOverlay();
+            }
+        }
+
+        /**
+         * 绘制动态海浪
+         */
+        function drawWaves() {
+            const time = Date.now() / 1000; // 当前时间（秒）
+
+            // 绘制多层波浪
+            for (let i = 0; i < WAVE_CONFIG.waveCount; i++) {
+                drawWaveLayer(i, time);
+            }
+        }
+
+        /**
+         * 绘制单层波浪
+         * @param {number} layerIndex - 波浪层索引
+         * @param {number} time - 当前时间
+         */
+        function drawWaveLayer(layerIndex, time) {
+            const amplitude = WAVE_CONFIG.waveAmplitude[layerIndex];
+            const frequency = WAVE_CONFIG.waveFrequency[layerIndex];
+            const speed = WAVE_CONFIG.waveSpeed[layerIndex];
+            const baseY = WAVE_CONFIG.waveBaseY[layerIndex];
+            const color = WAVE_CONFIG.waveColor[layerIndex];
+
+            ctx.save();
+            ctx.fillStyle = color;
+
+            ctx.beginPath();
+            ctx.moveTo(0, COAST_LINE_Y);
+
+            // 使用正弦波生成波浪曲线
+            for (let x = 0; x <= GAME_WIDTH; x += 5) {
+                // 叠加多个正弦波以创建更自然的波浪效果
+                const wave1 = Math.sin(x * frequency + time * speed) * amplitude;
+                const wave2 = Math.sin(x * frequency * 2 + time * speed * 1.5) * (amplitude * 0.5);
+                const wave3 = Math.sin(x * frequency * 0.5 + time * speed * 0.8) * (amplitude * 0.3);
+
+                const y = COAST_LINE_Y - baseY + wave1 + wave2 + wave3;
+                ctx.lineTo(x, y);
+            }
+
+            ctx.lineTo(GAME_WIDTH, COAST_LINE_Y);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+
+        /**
+         * 绘制水面反光效果
+         */
+        function drawWaveReflections() {
+            const time = Date.now() / 1000;
+
+            for (const reflection of waveState.reflections) {
+                // 计算反光透明度（闪烁效果）
+                const shimmer = Math.sin(time * reflection.speed + reflection.phase);
+                reflection.alpha = reflection.targetAlpha * (0.5 + 0.5 * shimmer);
+
+                // 绘制反光
+                ctx.save();
+                ctx.fillStyle = `rgba(255, 255, 255, ${reflection.alpha})`;
+                ctx.fillRect(reflection.x, reflection.y, reflection.width, reflection.height);
+                ctx.restore();
+            }
+        }
+
+        /**
+         * 更新海浪系统
+         * @param {number} deltaTime - 时间增量（毫秒）
+         */
+        function updateWaveSystem(deltaTime) {
+            // 更新反光点位置
+            const time = Date.now() / 1000;
+            for (const reflection of waveState.reflections) {
+                // 缓慢移动反光点
+                reflection.x += reflection.speed * 0.5;
+                reflection.y += Math.sin(time * 0.5 + reflection.phase) * 0.2;
+
+                // 边界检查，循环移动
+                if (reflection.x > GAME_WIDTH) {
+                    reflection.x = -reflection.width;
+                }
+            }
+        }
+
+        /**
+         * 绘制夜晚遮罩
+         */
+        function drawNightOverlay() {
+            if (!dayNightState.isNight && !dayNightState.isTransitioning) return;
+
+            ctx.save();
+
+            // 计算遮罩透明度
+            let overlayAlpha = 0;
+
+            if (dayNightState.isTransitioning) {
+                // 过渡期间使用过渡进度
+                overlayAlpha = dayNightState.transitionProgress * 0.3;
+            } else if (dayNightState.isNight) {
+                // 夜晚使用完整遮罩
+                overlayAlpha = 0.3;
+            }
+
+            // 绘制深蓝色半透明遮罩
+            ctx.fillStyle = `rgba(0, 0, 50, ${overlayAlpha})`;
+            ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+            ctx.restore();
+        }
+
+        /**
+         * 绘制雨滴
+         */
+        function drawRain() {
+            for (const raindrop of weatherState.raindrops) {
+                raindrop.draw();
+            }
+        }
+
+        /**
+         * 绘制雨天遮罩
+         */
+        function drawRainOverlay() {
+            ctx.save();
+
+            // 绘制浅灰色半透明遮罩
+            ctx.fillStyle = WEATHER_CONFIG.rainOverlayColor;
+            ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+            ctx.restore();
+        }
+
+        /**
+         * 绘制玩家
+         */
+        function drawPlayer() {
+            // 疲劳状态时显示不同的视觉效果
+            const isFatigued = energyState.current <= 0;
+
+            // 绘制玩家阴影
+            ctx.beginPath();
+            ctx.ellipse(player.x + 3, player.y + 3, player.radius, player.radius * 0.6, 0, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+            ctx.fill();
+
+            // 绘制玩家主体
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+
+            // 玩家渐变色 - 疲劳时颜色变暗
+            const playerGradient = ctx.createRadialGradient(
+                player.x - 5, player.y - 5, 0,
+                player.x, player.y, player.radius
+            );
+            if (isFatigued) {
+                playerGradient.addColorStop(0, '#888888');
+                playerGradient.addColorStop(1, '#666666');
+            } else {
+                playerGradient.addColorStop(0, '#FF8E8E');
+                playerGradient.addColorStop(1, player.color);
+            }
+            ctx.fillStyle = playerGradient;
+            ctx.fill();
+
+            // 玩家边框
+            ctx.strokeStyle = isFatigued ? '#444444' : '#C0392B';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            // 绘制玩家脸部（简单的表情）
+            // 左眼
+            ctx.beginPath();
+            ctx.arc(player.x - 6, player.y - 3, 3, 0, Math.PI * 2);
+            ctx.fillStyle = '#333';
+            ctx.fill();
+
+            // 右眼
+            ctx.beginPath();
+            ctx.arc(player.x + 6, player.y - 3, 3, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 嘴巴 - 疲劳时显示叹气表情
+            if (isFatigued) {
+                ctx.beginPath();
+                ctx.arc(player.x, player.y + 6, 6, Math.PI, 0);
+                ctx.strokeStyle = '#333';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // 添加汗水效果
+                ctx.beginPath();
+                ctx.arc(player.x + 12, player.y - 12, 4, 0, Math.PI * 2);
+                ctx.fillStyle = '#00BFFF';
+                ctx.fill();
+            } else {
+                ctx.beginPath();
+                ctx.arc(player.x, player.y + 2, 6, 0, Math.PI);
+                ctx.strokeStyle = '#333';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+
+            // 晒太阳时显示阳光动画
+            if (player.y > 300 && !isPlayerMoving()) {
+                drawSunlightEffect();
+            }
+        }
+
+        /**
+         * 检测玩家是否在移动
+         */
+        function isPlayerMoving() {
+            return keys.w || keys.a || keys.s || keys.d;
+        }
+
+        /**
+         * 绘制阳光效果
+         */
+        function drawSunlightEffect() {
+            const time = Date.now() / 1000;
+            const alpha = 0.2 + Math.sin(time * 2) * 0.1;
+
+            ctx.save();
+            ctx.globalAlpha = alpha;
+
+            // 绘制光晕
+            for (let i = 0; i < 8; i++) {
+                const angle = (Math.PI * 2 / 8) * i + time;
+                const length = 30 + Math.sin(time * 3 + i) * 10;
+
+                ctx.beginPath();
+                ctx.moveTo(
+                    player.x + Math.cos(angle) * 25,
+                    player.y + Math.sin(angle) * 25
+                );
+                ctx.lineTo(
+                    player.x + Math.cos(angle) * (25 + length),
+                    player.y + Math.sin(angle) * (25 + length)
+                );
+                ctx.strokeStyle = '#FFD700';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+
+        /**
+         * 更新玩家位置
+         */
+        function updatePlayer() {
+            const currentSpeed = getCurrentSpeed();
+            let newX = player.x;
+            let newY = player.y;
+
+            // 根据按键状态移动玩家
+            if (keys.w) newY -= currentSpeed;
+            if (keys.s) newY += currentSpeed;
+            if (keys.a) newX -= currentSpeed;
+            if (keys.d) newX += currentSpeed;
+
+            // 边界碰撞检测 - 左边界
+            if (newX - player.radius < 0) {
+                newX = player.radius;
+            }
+            // 边界碰撞检测 - 右边界
+            if (newX + player.radius > GAME_WIDTH) {
+                newX = GAME_WIDTH - player.radius;
+            }
+            // 边界碰撞检测 - 下边界
+            if (newY + player.radius > GAME_HEIGHT) {
+                newY = GAME_HEIGHT - player.radius;
+            }
+            // 边界碰撞检测 - 海岸线（不能进入海洋）
+            if (newY - player.radius < COAST_LINE_Y) {
+                newY = COAST_LINE_Y + player.radius;
+            }
+
+            // 更新玩家位置
+            player.x = newX;
+            player.y = newY;
+
+            // 更新坐标显示
+            updateCoordinatesDisplay();
+        }
+
+        /**
+         * 更新精力系统
+         * @param {number} deltaTime - 时间增量（毫秒）
+         */
+        function updateEnergySystem(deltaTime) {
+            energyState.timeSinceLastUpdate += deltaTime;
+
+            // 每1000毫秒（1秒）更新一次精力
+            if (energyState.timeSinceLastUpdate >= 1000) {
+                const seconds = energyState.timeSinceLastUpdate / 1000;
+                energyState.timeSinceLastUpdate = 0;
+
+                // 检测玩家是否在移动
+                const moved = Math.abs(player.x - energyState.lastPosition.x) > 0.5 ||
+                             Math.abs(player.y - energyState.lastPosition.y) > 0.5;
+
+                // 在沙滩区域（y > 300）且静止时恢复精力
+                const onBeach = player.y > 300;
+                const canRestore = onBeach && !moved;
+
+                if (canRestore && energyState.current < ENERGY_CONFIG.max) {
+                    // 恢复精力
+                    const restoreAmount = Math.min(
+                        ENERGY_CONFIG.restoreRate * seconds,
+                        ENERGY_CONFIG.max - energyState.current
+                    );
+                    energyState.current += restoreAmount;
+                    addFloatingText(player.x, player.y - 30, `+${Math.round(restoreAmount)}`, '#4ECDC4');
+                } else if (moved && energyState.current > ENERGY_CONFIG.min) {
+                    // 移动消耗精力
+                    let drainRate = ENERGY_CONFIG.drainRate;
+
+                    // 雨天精力消耗加倍
+                    if (weatherState.isRain) {
+                        drainRate *= WEATHER_CONFIG.rainEnergyDrainMultiplier;
+                    }
+
+                    const drainAmount = Math.min(
+                        drainRate * seconds,
+                        energyState.current
+                    );
+                    energyState.current -= drainAmount;
+                    addFloatingText(player.x, player.y - 30, `-${Math.round(drainAmount)}`, '#FF6B6B');
+                }
+
+                // 边界检查
+                energyState.current = Math.max(ENERGY_CONFIG.min, Math.min(ENERGY_CONFIG.max, energyState.current));
+
+                // 更新显示
+                updateEnergyDisplay();
+
+                // 更新最后位置
+                energyState.lastPosition.x = player.x;
+                energyState.lastPosition.y = player.y;
+            }
+        }
+
+        /**
+         * 更新精力条显示
+         */
+        function updateEnergyDisplay() {
+            const percentage = (energyState.current / ENERGY_CONFIG.max) * 100;
+            energyBar.style.width = `${percentage}%`;
+            energyValue.textContent = `${Math.round(energyState.current)}/${ENERGY_CONFIG.max}`;
+
+            // 根据精力值调整进度条颜色
+            if (energyState.current < 20) {
+                energyBar.style.background = 'linear-gradient(90deg, #FF6B6B, #FF4757)';
+            } else if (energyState.current < 50) {
+                energyBar.style.background = 'linear-gradient(90deg, #FFE66D, #FFA502)';
+            } else {
+                energyBar.style.background = 'linear-gradient(90deg, #FF6B6B 0%, #FFE66D 50%, #4ECDC4 100%)';
+            }
+        }
+
+        /**
+         * 添加浮动文字
+         * @param {number} x - X坐标
+         * @param {number} y - Y坐标
+         * @param {string} text - 文字内容
+         * @param {string} color - 文字颜色
+         */
+        function addFloatingText(x, y, text, color) {
+            energyState.floatingTexts.push(new FloatingText(x, y, text, color));
+        }
+
+        /**
+         * 更新并绘制浮动文字
+         */
+        function updateAndDrawFloatingTexts() {
+            for (let i = energyState.floatingTexts.length - 1; i >= 0; i--) {
+                const text = energyState.floatingTexts[i];
+                text.update();
+                text.draw();
+
+                if (text.isDead()) {
+                    energyState.floatingTexts.splice(i, 1);
+                }
+            }
+        }
+
+        /**
+         * 获取当前移动速度（考虑疲劳状态和天气）
+         */
+        function getCurrentSpeed() {
+            let speed = player.speed;
+
+            // 疲劳状态
+            if (energyState.current <= 0) {
+                speed *= ENERGY_CONFIG.fatigueSpeedMultiplier;
+            }
+
+            // 雨天略微减慢
+            if (weatherState.isRain) {
+                speed *= WEATHER_CONFIG.rainSpeedMultiplier;
+            }
+
+            return speed;
+        }
+
+        /**
+         * 更新坐标显示
+         */
+        function updateCoordinatesDisplay() {
+            coordinatesDisplay.textContent = `坐标: (${Math.round(player.x)}, ${Math.round(player.y)})`;
+        }
+
+        /**
+         * 更新昼夜循环系统
+         * @param {number} deltaTime - 时间增量（毫秒）
+         */
+        function updateDayNightSystem(deltaTime) {
+            dayNightState.elapsedTime += deltaTime;
+
+            const totalCycle = DAY_NIGHT_CONFIG.dayDuration + DAY_NIGHT_CONFIG.nightDuration;
+            const cycleProgress = dayNightState.elapsedTime % totalCycle;
+
+            // 判断当前时段
+            const shouldNight = cycleProgress >= DAY_NIGHT_CONFIG.dayDuration;
+
+            // 如果需要切换昼夜状态
+            if (shouldNight !== dayNightState.isNight) {
+                if (!dayNightState.isTransitioning) {
+                    // 开始过渡
+                    dayNightState.isTransitioning = true;
+                    dayNightState.transitionProgress = 0;
+                }
+            }
+
+            // 处理过渡动画
+            if (dayNightState.isTransitioning) {
+                dayNightState.transitionProgress += deltaTime / DAY_NIGHT_CONFIG.transitionDuration;
+
+                if (dayNightState.transitionProgress >= 1) {
+                    // 过渡完成
+                    dayNightState.isNight = shouldNight;
+                    dayNightState.isTransitioning = false;
+                    dayNightState.transitionProgress = 0;
+                    updateDayNightDisplay();
+                }
+            }
+        }
+
+        /**
+         * 更新昼夜显示
+         */
+        function updateDayNightDisplay() {
+            if (dayNightState.isNight) {
+                timeDisplay.textContent = '🌙 夜晚';
+                timeDisplay.classList.add('night');
+            } else {
+                timeDisplay.textContent = '☀️ 白天';
+                timeDisplay.classList.remove('night');
+            }
+        }
+
+        /**
+         * 更新天气系统
+         * @param {number} deltaTime - 时间增量（毫秒）
+         */
+        function updateWeatherSystem(deltaTime) {
+            weatherState.elapsedTime += deltaTime;
+
+            const totalCycle = WEATHER_CONFIG.sunnyDuration + WEATHER_CONFIG.rainDuration;
+            const cycleProgress = weatherState.elapsedTime % totalCycle;
+
+            // 判断当前天气
+            const shouldRain = cycleProgress >= WEATHER_CONFIG.sunnyDuration;
+
+            // 切换天气状态
+            if (shouldRain !== weatherState.isRain) {
+                weatherState.isRain = shouldRain;
+                updateWeatherDisplay();
+            }
+
+            // 更新雨滴
+            if (weatherState.isRain) {
+                for (const raindrop of weatherState.raindrops) {
+                    raindrop.update();
+                }
+            }
+        }
+
+        /**
+         * 更新天气显示
+         */
+        function updateWeatherDisplay() {
+            if (weatherState.isRain) {
+                weatherDisplay.textContent = '🌧️ 雨天';
+                weatherDisplay.classList.add('rain');
+            } else {
+                weatherDisplay.textContent = '☀️ 晴天';
+                weatherDisplay.classList.remove('rain');
+            }
+        }
+
+        /**
+         * 游戏主循环
+         */
+        let lastTime = 0;
+        function gameLoop(timestamp) {
+            // 计算时间增量（毫秒）
+            const deltaTime = timestamp - lastTime;
+            lastTime = timestamp;
+
+            // 更新游戏状态
+            updatePlayer();
+            updateItems();
+            updateEnergySystem(deltaTime || 16); // 默认16ms
+            updateDayNightSystem(deltaTime || 16); // 更新昼夜循环
+            updateWeatherSystem(deltaTime || 16); // 更新天气系统
+            updateWaveSystem(deltaTime || 16); // 更新海浪系统
+
+            // 绘制游戏画面
+            drawScene();
+            drawItems();
+            sandCastleManager.drawAll(); // 绘制所有沙堆
+            drawPlayer();
+            updateAndDrawFloatingTexts(); // 绘制浮动文字
+
+            // 请求下一帧
+            requestAnimationFrame(gameLoop);
+        }
+
+        /**
+         * 键盘按下事件处理
+         */
+        document.addEventListener('keydown', (event) => {
+            const key = event.key.toLowerCase();
+            if (keys.hasOwnProperty(key)) {
+                keys[key] = true;
+                event.preventDefault(); // 防止滚动
+            }
+        });
+
+        /**
+         * 键盘松开事件处理
+         */
+        document.addEventListener('keyup', (event) => {
+            const key = event.key.toLowerCase();
+            if (keys.hasOwnProperty(key)) {
+                keys[key] = false;
+            }
+        });
+
+        // 启动游戏
+        init();
+    </script>
+</body>
+</html>
